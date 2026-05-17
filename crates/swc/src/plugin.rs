@@ -11,7 +11,11 @@ use std::{path::PathBuf, sync::Arc};
 use anyhow::{Context, Result};
 use atoms::Atom;
 use common::FileName;
-#[cfg(all(feature = "plugin", not(feature = "manual-tokio-runtime")))]
+#[cfg(all(
+    feature = "plugin",
+    feature = "tokio",
+    not(feature = "manual-tokio-runtime")
+))]
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
 use swc_common::errors::{DiagnosticId, HANDLER};
@@ -29,7 +33,11 @@ use swc_plugin_runner::runtime::Runtime as PluginRuntime;
 /// Shared tokio runtime for plugin execution.
 /// This avoids the expensive overhead of creating a new runtime for each plugin
 /// call.
-#[cfg(all(feature = "plugin", not(feature = "manual-tokio-runtime")))]
+#[cfg(all(
+    feature = "plugin",
+    feature = "tokio",
+    not(feature = "manual-tokio-runtime")
+))]
 static SHARED_RUNTIME: Lazy<tokio::runtime::Runtime> = Lazy::new(|| {
     tokio::runtime::Runtime::new()
         .expect("Failed to create shared tokio runtime for plugin execution")
@@ -95,7 +103,7 @@ impl RustPlugins {
             .apply_inner(n)
             .with_context(|| format!("failed to invoke plugin on '{filename:?}'"));
 
-        #[cfg(not(feature = "manual-tokio-runtime"))]
+        #[cfg(all(feature = "tokio", not(feature = "manual-tokio-runtime")))]
         let ret = {
             let fut = async move { self.apply_inner(n) };
             if let Ok(handle) = tokio::runtime::Handle::try_current() {
@@ -106,11 +114,16 @@ impl RustPlugins {
             .with_context(|| format!("failed to invoke plugin on '{filename:?}'"))
         };
 
+        #[cfg(all(not(feature = "tokio"), not(feature = "manual-tokio-runtime")))]
+        let ret = self
+            .apply_inner(n)
+            .with_context(|| format!("failed to invoke plugin on '{filename:?}'"));
+
         ret
     }
 
     #[tracing::instrument(level = "info", skip_all, name = "apply_plugins")]
-    #[cfg(all(feature = "plugin", not(target_arch = "wasm32")))]
+    #[cfg(feature = "plugin")]
     fn apply_inner(&mut self, n: Program) -> Result<Program, anyhow::Error> {
         use anyhow::Context;
         use swc_common::plugin::serialized::PluginSerializedBytes;
@@ -182,13 +195,6 @@ impl RustPlugins {
                 serialized.deserialize().map(|v| v.into_inner())
             },
         )
-    }
-
-    #[cfg(all(feature = "plugin", target_arch = "wasm32"))]
-    #[tracing::instrument(level = "info", skip_all)]
-    fn apply_inner(&mut self, n: Program) -> Result<Program, anyhow::Error> {
-        // [TODO]: unimplemented
-        n
     }
 }
 

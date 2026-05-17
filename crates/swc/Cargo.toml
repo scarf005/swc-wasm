@@ -37,7 +37,6 @@ plugin = [
   "swc_plugin_runner/ecma",
   "swc_plugin_runner/encoding-impl",
   "swc_plugin_proxy/plugin-rt",
-  "tokio",
 ]
 plugin_transform_schema_v1 = [
   "swc_common/plugin_transform_schema_v1",
@@ -56,6 +55,7 @@ plugin_transform_host_js = [
 ]
 plugin_transform_host_native = [
   "swc_plugin_backend_wasmer/plugin_transform_host_native",
+  "tokio",
 ]
 # Do not inject tokio runtime while running plugin transforms
 manual-tokio-runtime = []

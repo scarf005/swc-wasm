@@ -520,7 +520,7 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
 name = "hstr"
-version = "3.0.4"
+version = "3.0.5"
 dependencies = [
  "hashbrown 0.14.5",
  "new_debug_unreachable",
@@ -1342,7 +1342,7 @@ dependencies = [
 
 [[package]]
 name = "swc_atoms"
-version = "9.0.0"
+version = "9.0.1"
 dependencies = [
  "bytecheck",
  "cbor4ii",
@@ -1355,7 +1355,7 @@ dependencies = [
 
 [[package]]
 name = "swc_common"
-version = "21.0.1"
+version = "21.0.2"
 dependencies = [
  "anyhow",
  "ast_node",
@@ -1385,7 +1385,7 @@ dependencies = [
 
 [[package]]
 name = "swc_core"
-version = "65.1.0"
+version = "66.0.2"
 dependencies = [
  "swc_allocator",
  "swc_atoms",
@@ -1403,7 +1403,7 @@ dependencies = [
 
 [[package]]
 name = "swc_ecma_ast"
-version = "23.0.0"
+version = "23.0.1"
 dependencies = [
  "bitflags",
  "cbor4ii",

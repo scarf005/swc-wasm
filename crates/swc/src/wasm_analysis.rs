@@ -32,19 +32,21 @@ impl Compiler {
         opts: &WasmAnalysisOptions,
         comments: &SingleThreadedComments,
     ) -> Result<String> {
-        if cfg!(feature = "manual-tokio-runtime") {
-            self.run_wasm_analysis_inner(fm.clone(), handler, opts, comments)
-        } else {
-            let fm = fm.clone();
+        #[cfg(any(feature = "manual-tokio-runtime", not(feature = "tokio")))]
+        let ret = self.run_wasm_analysis_inner(fm.clone(), handler, opts, comments);
 
+        #[cfg(all(not(feature = "manual-tokio-runtime"), feature = "tokio"))]
+        let ret = {
+            let fm = fm.clone();
             let fut = async move { self.run_wasm_analysis_inner(fm, handler, opts, comments) };
             if let Ok(handle) = tokio::runtime::Handle::try_current() {
                 handle.block_on(fut)
             } else {
                 tokio::runtime::Runtime::new().unwrap().block_on(fut)
             }
-        }
-        .with_context(|| format!("failed to analyze '{:?}'", fm.name))
+        };
+
+        ret.with_context(|| format!("failed to analyze '{:?}'", fm.name))
     }
 
     fn run_wasm_analysis_inner(

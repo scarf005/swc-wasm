@@ -800,18 +800,26 @@ impl Options {
                 ))
             }
 
-            // Native runtime plugin target, based on assumption we have
-            // 1. no filesystem access, loading binary / cache management should be
-            // performed externally
-            // 2. native runtime compiles & execute wasm (i.e v8 on node, chrome)
+            // JS runtime plugin target, based on assumption we have no filesystem
+            // access and plugin bytes are loaded into the module cache by the wasm
+            // binding before transform execution.
             #[cfg(all(feature = "plugin", target_arch = "wasm32"))]
             {
-                handler.warn(
-                    "Currently @swc/wasm does not support plugins, plugin transform will be \
-                     skipped. Refer https://github.com/swc-project/swc/issues/3934 for the details.",
-                );
+                let plugin_runtime = self
+                    .runtime_options
+                    .plugin_runtime
+                    .clone()
+                    .context("plugin runtime not configured")?;
 
-                Box::new(noop_pass())
+                Box::new(crate::plugin::plugins(
+                    experimental.plugins,
+                    experimental.plugin_env_vars,
+                    transform_metadata_context,
+                    comments.cloned(),
+                    cm.clone(),
+                    unresolved_mark,
+                    plugin_runtime,
+                ))
             }
         };
 

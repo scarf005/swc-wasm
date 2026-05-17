@@ -76,6 +76,12 @@ impl PluginTransformState {
         // Since we have finished transformation, it's safe to fetch the data from
         // Arc<Mutex<T>>
         drop(self.instance);
+        // Wasmer's JS backend can keep host import closures alive after the
+        // instance is dropped, so the Arc may still have references here.
+        #[cfg(target_arch = "wasm32")]
+        let transformed_result = self.transform_result.lock().clone();
+
+        #[cfg(not(target_arch = "wasm32"))]
         let transformed_result = Arc::try_unwrap(self.transform_result)
             .map_err(|_| {
                 anyhow!("Failed to unwrap Arc: other references to transform_result exist")

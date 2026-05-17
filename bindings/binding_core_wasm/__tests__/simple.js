@@ -1,3 +1,5 @@
+const fs = require("node:fs");
+const path = require("node:path");
 const swc = require("../pkg");
 
 describe("transform", () => {
@@ -215,6 +217,46 @@ describe("minify", () => {
               "diagnostics": [],
             }
         `);
+    });
+});
+
+describe("wasm plugins", () => {
+    it("should run plugins from provided bytes", () => {
+        const pluginPath = path.join(
+            __dirname,
+            "../../../crates/swc_plugin_backend_tests/tests/fixture/swc_noop_plugin/target/wasm32-wasip1/release/swc_noop_plugin.wasm"
+        );
+        const pluginBytes = fs.readFileSync(pluginPath);
+
+        const output = swc.transformSync(
+            "const value = 1;",
+            {
+                jsc: {
+                    experimental: {
+                        plugins: [["noop", {}]],
+                    },
+                },
+            },
+            { noop: pluginBytes }
+        );
+
+        expect(output.code).toContain("var value = 1;");
+    });
+
+    it("should report unusable wasm plugin bytes", () => {
+        expect(() =>
+            swc.transformSync(
+                "const value = 1;",
+                {
+                    jsc: {
+                        experimental: {
+                            plugins: [["broken", {}]],
+                        },
+                    },
+                },
+                { broken: new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]) }
+            )
+        ).toThrow();
     });
 });
 

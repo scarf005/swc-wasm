@@ -327,7 +327,7 @@ macro_rules! build_transform_sync {
                     .try_into()
                     .expect("Resolver should be a js object");
 
-                swc_core::plugin_runner::cache::init_plugin_module_cache_once();
+                swc_core::base::config::init_plugin_module_cache_once(false, None);
 
                 let entries = Object::entries(&plugin_bytes_resolver_object);
                 for entry in entries.iter() {
@@ -350,10 +350,15 @@ macro_rules! build_transform_sync {
 
                     let bytes: Vec<u8> = $crate::wasm::serde_wasm_bindgen::from_value(data).expect("Could not read byte from plugin resolver");
 
-                    // In here we 'inject' externally loaded bytes into the cache, so
-                    // remaining plugin_runner execution path works as much as
-                    // similar between embedded runtime.
-                    swc_core::plugin_runner::cache::PLUGIN_MODULE_CACHE.store_once(&name, bytes);
+                    // In here we inject externally loaded bytes into the cache, so
+                    // the transform path can use the same plugin runner logic as
+                    // native hosts without filesystem access.
+                    swc_core::base::config::PLUGIN_MODULE_CACHE
+                        .inner
+                        .get()
+                        .expect("plugin module cache should be initialized")
+                        .lock()
+                        .insert_raw_bytes(name, bytes);
                 }
             }
         }

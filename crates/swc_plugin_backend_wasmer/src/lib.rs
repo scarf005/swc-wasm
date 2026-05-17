@@ -1,12 +1,17 @@
+#[cfg(target_arch = "wasm32")]
+use std::{future::Future, pin::Pin, time::Duration};
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 use parking_lot::Mutex;
+#[cfg(not(target_arch = "wasm32"))]
 use swc_common::sync::Lazy;
 use swc_plugin_runner::runtime;
 use wasmer::{AsStoreMut, Store};
+#[cfg(not(target_arch = "wasm32"))]
 use wasmer_wasix::{default_fs_backing, Runtime};
 
 /// Identifier for bytecode cache stored in local filesystem.
@@ -21,6 +26,7 @@ const MODULE_SERIALIZATION_IDENTIFIER: &str = concat!("wasmer", "-", "v7");
 
 /// A shared instance to plugin runtime engine.
 /// ref: https://github.com/wasmerio/wasmer/issues/3793#issuecomment-1607117480
+#[cfg(not(target_arch = "wasm32"))]
 static ENGINE: Lazy<Mutex<wasmer::Engine>> = Lazy::new(|| {
     // Use empty enumset to disable simd.
     use enumset::EnumSet;
@@ -48,6 +54,7 @@ static ENGINE: Lazy<Mutex<wasmer::Engine>> = Lazy::new(|| {
 /// This is mainly for the case if a host already sets up its runtime, which
 /// makes wasix initialization fails due to conflicting runtime. When specified,
 /// instead of using default runtime it'll try to use shared one.
+#[cfg(not(target_arch = "wasm32"))]
 fn build_wasi_runtime(_fs_cache_path: Option<PathBuf>) -> Option<Arc<dyn Runtime + Send + Sync>> {
     use wasmer_wasix::{
         runtime::{
@@ -75,6 +82,59 @@ fn build_wasi_runtime(_fs_cache_path: Option<PathBuf>) -> Option<Arc<dyn Runtime
     };
 
     Some(Arc::new(rt))
+}
+
+#[cfg(target_arch = "wasm32")]
+#[derive(Debug)]
+struct WasmSingleThreadTaskManager;
+
+#[cfg(target_arch = "wasm32")]
+impl wasmer_wasix::VirtualTaskManager for WasmSingleThreadTaskManager {
+    fn sleep_now(
+        &self,
+        _time: Duration,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + Sync + 'static>> {
+        Box::pin(std::future::ready(()))
+    }
+
+    fn task_shared(
+        &self,
+        task: Box<
+            dyn FnOnce() -> Pin<Box<dyn Future<Output = ()> + Send + 'static>> + Send + 'static,
+        >,
+    ) -> Result<(), wasmer_wasix::WasiThreadError> {
+        drop(task);
+        Err(wasmer_wasix::WasiThreadError::Unsupported)
+    }
+
+    fn task_wasm(
+        &self,
+        _task: wasmer_wasix::runtime::task_manager::TaskWasm,
+    ) -> Result<(), wasmer_wasix::WasiThreadError> {
+        Err(wasmer_wasix::WasiThreadError::Unsupported)
+    }
+
+    fn task_dedicated(
+        &self,
+        task: Box<dyn FnOnce() + Send + 'static>,
+    ) -> Result<(), wasmer_wasix::WasiThreadError> {
+        task();
+        Ok(())
+    }
+
+    fn thread_parallelism(&self) -> Result<usize, wasmer_wasix::WasiThreadError> {
+        Ok(1)
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn build_wasi_runtime(
+    _fs_cache_path: Option<PathBuf>,
+) -> Option<Arc<dyn wasmer_wasix::Runtime + Send + Sync>> {
+    let mut runtime = wasmer_wasix::PluggableRuntime::new(Arc::new(WasmSingleThreadTaskManager));
+    runtime.set_engine(Default::default());
+    runtime.set_module_cache(wasmer_wasix::runtime::module_cache::in_memory());
+    Some(Arc::new(runtime))
 }
 
 /// Creates an instnace of [Store] with custom engine instead of default one to
@@ -133,6 +193,19 @@ struct WasmerInstance {
     free_func: wasmer::TypedFunction<(u32, u32), u32>,
     transform_func: wasmer::TypedFunction<(u32, u32, u32, u32), u32>,
 }
+
+// The browser WebAssembly backend is single-threaded, but the shared plugin
+// runtime trait requires Send + Sync so native and JS hosts can use the same
+// abstraction. These impls only exist for wasm32, where values never cross OS
+// threads.
+#[cfg(target_arch = "wasm32")]
+unsafe impl Send for WasmerCache {}
+#[cfg(target_arch = "wasm32")]
+unsafe impl Sync for WasmerCache {}
+#[cfg(target_arch = "wasm32")]
+unsafe impl Send for WasmerInstance {}
+#[cfg(target_arch = "wasm32")]
+unsafe impl Sync for WasmerInstance {}
 
 impl runtime::Runtime for WasmerRuntime {
     fn identifier(&self) -> &'static str {
@@ -200,6 +273,7 @@ impl runtime::Runtime for WasmerRuntime {
             // - should we support this?
             // - can we limit to allowlisted input / output only?
             // - should there be a top-level config from .swcrc to manually override this?
+            #[cfg(not(target_arch = "wasm32"))]
             let mut builder = if let Ok(cwd) = std::env::current_dir() {
                 builder
                     .fs(default_fs_backing())
@@ -207,6 +281,8 @@ impl runtime::Runtime for WasmerRuntime {
             } else {
                 builder
             };
+            #[cfg(target_arch = "wasm32")]
+            let mut builder = builder;
 
             builder.add_envs(envs);
 
